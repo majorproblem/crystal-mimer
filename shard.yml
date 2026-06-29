@@ -1,0 +1,16 @@
+name: crystal-mimer
+version: 0.1.0
+
+authors:
+  - Karl-König Königsson <karl-konig.konigsson@mimer.com>
+
+description: Mimer SQL database driver for Crystal
+
+dependencies:
+  db:
+    github: crystal-lang/crystal-db
+    version: ~> 0.13.1
+
+crystal: ">= 1.0.0"
+
+license: MIT
