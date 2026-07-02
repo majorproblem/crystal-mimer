@@ -4,7 +4,7 @@ A graphical web app for exploring the `crystal-mimer` driver's connection poolin
 
 ## About Mimer SQL
 
-Mimer SQL is a fully ACID-compliant relational database with one of the strongest records of SQL standard conformance of any commercial RDBMS. It is developed by Mimer Information Technology (Uppsala, Sweden) and is available for Linux, Windows, macOS, and several embedded targets.
+Mimer SQL is a fully ACID-compliant relational database with one of the strongest records of SQL standard conformance of any commercial RDBMS. It is developed by Mimer Information Technology (Uppsala, Sweden) and is available for Linux, Windows, macOS, OpenVMS, and several embedded targets.
 
 Connections go through a session-based C API (`libmimerapi`). Each session is independent — there is no shared global state between concurrent sessions — which makes the driver straightforwardly thread-safe at the connection level. Mimer manages transactions implicitly: every session is always inside a transaction. A read-only `SELECT` that is never wrapped in an explicit `BEGIN`/`COMMIT` still runs under an implicit read transaction, which the driver commits when the connection is returned to the pool (see `after_release` in `../../src/mimer/connection.cr`).
 
