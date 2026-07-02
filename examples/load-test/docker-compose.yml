@@ -1,0 +1,23 @@
+services:
+  mimer:
+    image: mimersql/mimersql_v11.0
+    environment:
+      MIMER_SYSADM_PASSWORD: sysadm
+    ports:
+      - "1360:1360"
+    healthcheck:
+      test: ["CMD", "mimerserver", "-c"]
+      interval: 5s
+      retries: 12
+
+  demo:
+    build: .
+    depends_on:
+      mimer:
+        condition: service_healthy
+    environment:
+      # Adjust credentials / database name to match your Mimer setup
+      MIMER_URL: "mimer://SYSADM:sysadm@mimer/testdb"
+      PORT: "3000"
+    ports:
+      - "3000:3000"

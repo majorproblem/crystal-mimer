@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mimer SQL — Crystal Driver Load Test</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --border: #2a2d3e;
+    --accent: #4f8ef7;
+    --accent2: #f79d4f;
+    --accent3: #4fd9a0;
+    --text: #e2e8f0;
+    --muted: #8892a4;
+    --danger: #f87171;
+  }
+
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; font-size: 14px; }
+
+  header {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 { font-size: 16px; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 12px; }
+
+  .badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: var(--border);
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .badge.running { background: #14532d; color: #86efac; border-color: #166534; }
+  .badge.error   { background: #450a0a; color: #fca5a5; border-color: #7f1d1d; }
+
+  main { display: grid; grid-template-columns: 280px 1fr; gap: 0; height: calc(100vh - 53px); }
+
+  /* ── Sidebar ── */
+  aside {
+    border-right: 1px solid var(--border);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    overflow-y: auto;
+  }
+
+  .section-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 10px; }
+
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+  .field label span { color: var(--text); font-weight: 600; }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+    outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+
+  select {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 10px;
+    border-radius: 6px;
+    width: 100%;
+    font-size: 13px;
+  }
+
+  .toggle-row { display: flex; align-items: center; gap: 8px; }
+  .toggle-row label { font-size: 13px; cursor: pointer; }
+  input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+
+  .btn {
+    padding: 10px;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    width: 100%;
+    transition: opacity .15s;
+  }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-start { background: var(--accent); color: #fff; }
+  .btn-stop  { background: #dc2626; color: #fff; }
+
+  .notice {
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    line-height: 1.5;
+  }
+  .notice.warn { border-color: #92400e; color: #fcd34d; background: #1c1300; }
+
+  /* ── Main area ── */
+  .content { display: flex; flex-direction: column; gap: 0; overflow: hidden; }
+
+  .stat-bar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    border-bottom: 1px solid var(--border);
+    padding: 0;
+  }
+  .stat-card {
+    padding: 14px 20px;
+    border-right: 1px solid var(--border);
+  }
+  .stat-card:last-child { border-right: none; }
+  .stat-card .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+  .stat-card .value { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat-card .unit  { font-size: 11px; color: var(--muted); margin-left: 3px; }
+
+  .charts { display: grid; grid-template-columns: 1fr 1fr; flex: 1; min-height: 0; gap: 0; }
+  .chart-wrap {
+    padding: 16px 20px;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+  }
+  .chart-wrap:nth-child(2n) { border-right: none; }
+  .chart-wrap h2 { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .chart-wrap canvas { flex: 1; min-height: 0; }
+
+  #setup-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.75);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100;
+    flex-direction: column;
+    gap: 12px;
+    font-size: 15px;
+    color: var(--muted);
+  }
+  .spinner {
+    width: 32px; height: 32px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #setup-overlay.hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div id="setup-overlay">
+  <div class="spinner"></div>
+  <div id="setup-msg">Setting up schema…</div>
+</div>
+
+<header>
+  <h1>Mimer SQL · Crystal Driver</h1>
+  <span class="sub">Concurrency load test</span>
+  <span id="conn-badge" class="badge">connecting…</span>
+</header>
+
+<main>
+  <aside>
+    <div>
+      <div class="section-label">Workload</div>
+      <div class="field">
+        <label>Type</label>
+        <select id="workload">
+          <option value="point_select">Point SELECT (read-only)</option>
+          <option value="mixed_rw">Mixed SELECT + UPDATE (read/write)</option>
+        </select>
+      </div>
+      <br>
+      <div class="toggle-row">
+        <input type="checkbox" id="prepared" checked>
+        <label for="prepared">Use prepared statements</label>
+      </div>
+      <div class="notice" id="prepared-hint" style="margin-top:8px">
+        Prepared: the same <code>?</code>-parameterized statement is reused across queries on each connection.
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Concurrency</div>
+      <div class="field">
+        <label>Fibers <span id="fiber-val">10</span></label>
+        <input type="range" id="fibers" min="1" max="100" value="10" step="1">
+      </div>
+      <div class="field" style="margin-top:12px">
+        <label>Pool size <span id="pool-val">5</span></label>
+        <input type="range" id="pool-size" min="1" max="50" value="5" step="1">
+      </div>
+      <div class="notice" id="contention-notice" style="margin-top:8px; display:none" class="warn">
+        Fibers &gt; pool size — you'll see fibers queuing for connections.
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Run</div>
+      <button id="start-btn" class="btn btn-start">Start</button>
+      <button id="stop-btn"  class="btn btn-stop"  style="margin-top:8px;display:none">Stop</button>
+    </div>
+
+    <div class="notice">
+      10 000-row <code>demo_bench</code> table is created on startup and reused across runs.
+    </div>
+  </aside>
+
+  <div class="content">
+    <div class="stat-bar">
+      <div class="stat-card">
+        <div class="label">Throughput</div>
+        <div><span class="value" id="stat-qps">—</span><span class="unit">q/s</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="label">p50 latency</div>
+        <div><span class="value" id="stat-p50">—</span><span class="unit">ms</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="label">p95 latency</div>
+        <div><span class="value" id="stat-p95">—</span><span class="unit">ms</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="label">p99 latency</div>
+        <div><span class="value" id="stat-p99">—</span><span class="unit">ms</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Active fibers / errors</div>
+        <div>
+          <span class="value" id="stat-fibers">—</span>
+          <span class="unit">fibers</span>
+          <span id="stat-errors" style="margin-left:10px;color:var(--danger);font-size:12px"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="charts">
+      <div class="chart-wrap">
+        <h2>Throughput (q/s)</h2>
+        <canvas id="chart-qps"></canvas>
+      </div>
+      <div class="chart-wrap">
+        <h2>Latency percentiles (ms)</h2>
+        <canvas id="chart-lat"></canvas>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const MAX_POINTS = 150;
+const CHART_OPTS = {
+  animation: false,
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { labels: { color: '#8892a4', boxWidth: 12, font: { size: 11 } } } },
+  scales: {
+    x: { display: false },
+    y: { grid: { color: '#2a2d3e' }, ticks: { color: '#8892a4', font: { size: 11 } }, beginAtZero: true },
+  },
+};
+
+function makeDs(label, color) {
+  return {
+    label,
+    data: [],
+    borderColor: color,
+    backgroundColor: color + '22',
+    borderWidth: 2,
+    pointRadius: 0,
+    fill: true,
+    tension: 0.3,
+  };
+}
+
+const qpsChart = new Chart(document.getElementById('chart-qps'), {
+  type: 'line',
+  data: { labels: [], datasets: [makeDs('QPS', '#4f8ef7')] },
+  options: CHART_OPTS,
+});
+
+const latChart = new Chart(document.getElementById('chart-lat'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [
+      makeDs('p99', '#f87171'),
+      makeDs('p95', '#f79d4f'),
+      makeDs('p50', '#4fd9a0'),
+    ],
+  },
+  options: CHART_OPTS,
+});
+
+function push(chart, ...values) {
+  chart.data.labels.push('');
+  values.forEach((v, i) => chart.data.datasets[i].data.push(v));
+  if (chart.data.labels.length > MAX_POINTS) {
+    chart.data.labels.shift();
+    chart.data.datasets.forEach(ds => ds.data.shift());
+  }
+  chart.update('none');
+}
+
+function resetCharts() {
+  [qpsChart, latChart].forEach(c => {
+    c.data.labels = [];
+    c.data.datasets.forEach(ds => ds.data = []);
+    c.update('none');
+  });
+}
+
+// ── Controls ──────────────────────────────────────────────────────────────────
+const fiberSlider  = document.getElementById('fibers');
+const poolSlider   = document.getElementById('pool-size');
+const fiberVal     = document.getElementById('fiber-val');
+const poolVal      = document.getElementById('pool-val');
+const contNotice   = document.getElementById('contention-notice');
+const preparedCb   = document.getElementById('prepared');
+const prepHint     = document.getElementById('prepared-hint');
+const workloadSel  = document.getElementById('workload');
+
+function updateSliderLabels() {
+  fiberVal.textContent = fiberSlider.value;
+  poolVal.textContent  = poolSlider.value;
+  const over = parseInt(fiberSlider.value) > parseInt(poolSlider.value);
+  contNotice.style.display = over ? '' : 'none';
+  if (over) contNotice.className = 'notice warn';
+}
+
+fiberSlider.addEventListener('input', updateSliderLabels);
+poolSlider.addEventListener('input', updateSliderLabels);
+updateSliderLabels();
+
+preparedCb.addEventListener('change', () => {
+  prepHint.textContent = preparedCb.checked
+    ? 'Prepared: the same ?-parameterized statement is reused across queries on each connection.'
+    : 'Unprepared: SQL string is built with the value interpolated — no statement cache hits.';
+});
+
+// ── WebSocket ─────────────────────────────────────────────────────────────────
+const badge    = document.getElementById('conn-badge');
+const overlay  = document.getElementById('setup-overlay');
+const setupMsg = document.getElementById('setup-msg');
+const startBtn = document.getElementById('start-btn');
+const stopBtn  = document.getElementById('stop-btn');
+
+let schemaReady = false;
+let ws;
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+
+  ws.onopen = () => {
+    badge.textContent = 'connected';
+    badge.className = 'badge running';
+  };
+
+  ws.onclose = () => {
+    badge.textContent = 'disconnected';
+    badge.className = 'badge error';
+    setTimeout(connect, 2000);
+  };
+
+  ws.onmessage = ({ data }) => {
+    const msg = JSON.parse(data);
+
+    // Schema setup events
+    if (msg.event === 'schema_setup') {
+      if (msg.state === 'started') {
+        overlay.classList.remove('hidden');
+        setupMsg.textContent = 'Setting up demo_bench table (10 000 rows)…';
+      } else if (msg.state === 'done') {
+        overlay.classList.add('hidden');
+        schemaReady = true;
+        startBtn.disabled = false;
+      }
+      return;
+    }
+    if (msg.event === 'error') {
+      setupMsg.textContent = '⚠ ' + msg.message;
+      return;
+    }
+
+    // Stats message
+    document.getElementById('stat-qps').textContent    = msg.qps.toFixed(0);
+    document.getElementById('stat-p50').textContent    = msg.p50.toFixed(1);
+    document.getElementById('stat-p95').textContent    = msg.p95.toFixed(1);
+    document.getElementById('stat-p99').textContent    = msg.p99.toFixed(1);
+    document.getElementById('stat-fibers').textContent = msg.active_fibers;
+
+    const errEl = document.getElementById('stat-errors');
+    errEl.textContent = msg.errors > 0 ? `${msg.errors} err` : '';
+
+    if (msg.state === 'running') {
+      push(qpsChart, msg.qps);
+      push(latChart, msg.p99, msg.p95, msg.p50);
+
+      startBtn.style.display = 'none';
+      stopBtn.style.display  = '';
+    } else {
+      startBtn.style.display = '';
+      stopBtn.style.display  = 'none';
+    }
+  };
+}
+
+startBtn.disabled = true;  // enabled when schema is ready
+
+startBtn.addEventListener('click', () => {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  resetCharts();
+  ws.send(JSON.stringify({
+    action:    'start',
+    fibers:    parseInt(fiberSlider.value),
+    pool_size: parseInt(poolSlider.value),
+    workload:  workloadSel.value,
+    prepared:  preparedCb.checked,
+  }));
+});
+
+stopBtn.addEventListener('click', () => {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ action: 'stop' }));
+});
+
+connect();
+</script>
+</body>
+</html>

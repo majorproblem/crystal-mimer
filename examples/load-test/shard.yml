@@ -1,0 +1,18 @@
+name: mimer-load-test
+version: 0.1.0
+
+authors:
+  - Karl-König Königsson <karl-konig.konigsson@mimer.com>
+
+description: Concurrent load-test demo for the crystal-mimer driver
+
+dependencies:
+  crystal-mimer:
+    path: ../..
+  kemal:
+    github: kemalcr/kemal
+    branch: master
+
+crystal: ">= 1.0.0"
+
+license: MIT
