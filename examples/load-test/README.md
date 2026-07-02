@@ -70,13 +70,6 @@ On startup the demo creates and populates the `demo_bench` table (10 000 rows, 2
 
 To start a fresh run with different settings, adjust the controls and click **Start** again — the previous run stops automatically.
 
-### Suggested experiments
-
-**Pool contention:** Set Fibers to 20 and Pool size to 3. Watch latency climb as 17 fibers sit waiting for a connection, and QPS tops out at what 3 connections can sustain.
-
-**Prepared vs. unprepared:** Set Fibers and Pool size to the same value (e.g. both 8) so pool contention is zero. Toggle *Use prepared statements* between runs. The unprepared run re-issues `MimerBeginStatement8` on every query; the throughput gap measures the cost of SQL compilation.
-
-**Write contention:** Switch to *Mixed SELECT + UPDATE*. Mimer SQL uses optimistic concurrency control — there are no locks, so readers and writers never block each other. Instead, when two fibers update the same row at the same time, one transaction will be rolled back with a serialization conflict. With 10 000 rows and many fibers the collision rate stays low; crank the fiber count up and watch the error counter climb as conflicts become more frequent.
 
 ## UI reference
 
