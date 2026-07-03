@@ -8,7 +8,8 @@ description: Concurrent load-test demo for the crystal-mimer driver
 
 dependencies:
   crystal-mimer:
-    path: ../..
+    github: majorproblem/crystal-mimer
+    version: ~> 0.1.1
   kemal:
     github: kemalcr/kemal
     branch: master
