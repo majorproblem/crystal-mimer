@@ -1,0 +1,8 @@
+name: miminfo-perf
+version: 0.1.0
+crystal: ">=1.0"
+
+dependencies:
+  kemal:
+    github: kemalcr/kemal
+    branch: master

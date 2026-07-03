@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mimer SQL — Server Performance</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --border: #2a2d3e;
+    --accent: #4f8ef7;
+    --text: #e2e8f0;
+    --muted: #8892a4;
+    --danger: #f87171;
+    --green: #4fd9a0;
+    --orange: #f79d4f;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    overflow: hidden;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Header ── */
+  header {
+    flex-shrink: 0;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  header h1 { font-size: 15px; font-weight: 600; white-space: nowrap; }
+  header .sub { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+
+  .ctrl-label { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+  select {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 5px 8px;
+    border-radius: 6px;
+    font-size: 13px;
+    min-width: 120px;
+  }
+
+  .btn {
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  .sep { width: 1px; height: 20px; background: var(--border); }
+
+  .badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: var(--border);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .badge.ok    { background: #14532d; color: #86efac; border-color: #166534; }
+  .badge.error { background: #450a0a; color: #fca5a5; border-color: #7f1d1d; }
+
+  #last-updated { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+  /* ── Stat bar ── */
+  .stat-bar {
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .stat-card {
+    padding: 12px 18px;
+    border-right: 1px solid var(--border);
+  }
+  .stat-card:last-child { border-right: none; }
+  .stat-card .label {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    margin-bottom: 4px;
+  }
+  .stat-card .value {
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  .stat-card .sub-value {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .value.up     { color: var(--green); }
+  .value.down   { color: var(--danger); }
+  .value.errors { color: var(--danger); }
+
+  /* ── Charts ── */
+  .charts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .chart-panel {
+    padding: 16px 20px;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 0;
+  }
+  .chart-panel:last-child { border-right: none; }
+
+  .chart-panel h2 {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .chart-panel .chart-sub {
+    font-size: 11px;
+    color: var(--muted);
+    opacity: .7;
+    flex-shrink: 0;
+  }
+  .chart-panel canvas { flex: 1; min-height: 0; }
+
+  /* ── Empty / error state ── */
+  #no-db-msg {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 8px;
+    background: rgba(15,17,23,.9);
+    font-size: 14px;
+    color: var(--muted);
+    z-index: 10;
+  }
+  #no-db-msg.hidden { display: none; }
+  #no-db-msg code { font-size: 12px; color: var(--text); }
+</style>
+</head>
+<body>
+
+<div id="no-db-msg">
+  <div>No databases found in <code>/etc/sqlhosts</code></div>
+  <div style="font-size:12px">Add a LOCAL or REMOTE database entry and restart.</div>
+</div>
+
+<header>
+  <h1>Mimer SQL</h1>
+  <span class="sub">Server performance</span>
+
+  <div class="controls">
+    <span class="ctrl-label">Database</span>
+    <select id="db-select"></select>
+
+    <div class="sep"></div>
+
+    <span class="ctrl-label">Refresh</span>
+    <select id="refresh-select">
+      <option value="0">Manual</option>
+      <option value="5">5 s</option>
+      <option value="10" selected>10 s</option>
+      <option value="30">30 s</option>
+      <option value="60">60 s</option>
+    </select>
+
+    <button id="refresh-btn" type="button" class="btn">↻ Refresh now</button>
+
+    <div class="sep"></div>
+
+    <span id="status-badge" class="badge">—</span>
+    <span id="last-updated"></span>
+  </div>
+</header>
+
+<div class="stat-bar">
+  <div class="stat-card">
+    <div class="label">Status</div>
+    <div class="value" id="stat-status">—</div>
+    <div class="sub-value" id="stat-uptime"></div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Request threads</div>
+    <div class="value" id="stat-req-threads">—</div>
+    <div class="sub-value" id="stat-other-threads"></div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Open tables</div>
+    <div class="value" id="stat-tables">—</div>
+    <div class="sub-value" id="stat-tables-max"></div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Open databanks</div>
+    <div class="value" id="stat-databanks">—</div>
+    <div class="sub-value" id="stat-databanks-max"></div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Pages written</div>
+    <div class="value" id="stat-pages">—</div>
+    <div class="sub-value">since server start</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Errors</div>
+    <div class="value" id="stat-errors">—</div>
+    <div class="sub-value">since server start</div>
+  </div>
+</div>
+
+<div class="charts">
+  <div class="chart-panel">
+    <h2>Buffer cache fault rate (%)</h2>
+    <div class="chart-sub">Cumulative miss rate per buffer pool size since server start. Lower is better.</div>
+    <canvas id="chart-buf"></canvas>
+  </div>
+  <div class="chart-panel">
+    <h2>Transaction throughput (per second)</h2>
+    <div class="chart-sub">Commits and aborts computed as delta between successive polls.</div>
+    <canvas id="chart-tx"></canvas>
+  </div>
+</div>
+
+<script>
+const MAX_POINTS = 120;
+
+const CHART_OPTS = {
+  animation: false,
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { labels: { color: '#8892a4', boxWidth: 12, font: { size: 11 } } } },
+  scales: {
+    x: { display: false },
+    y: {
+      grid: { color: '#2a2d3e' },
+      ticks: { color: '#8892a4', font: { size: 11 } },
+      beginAtZero: true,
+    },
+  },
+};
+
+function makeDs(label, color, fill = false) {
+  return {
+    label,
+    data: [],
+    borderColor: color,
+    backgroundColor: fill ? color + '22' : 'transparent',
+    borderWidth: 2,
+    pointRadius: 0,
+    fill,
+    tension: 0.3,
+  };
+}
+
+const bufChart = new Chart(document.getElementById('chart-buf'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [
+      makeDs('4K',   '#4fd9a0', true),
+      makeDs('32K',  '#f79d4f'),
+      makeDs('128K', '#f87171'),
+    ],
+  },
+  options: {
+    ...CHART_OPTS,
+    scales: {
+      ...CHART_OPTS.scales,
+      y: { ...CHART_OPTS.scales.y, max: 100 },
+    },
+  },
+});
+
+const txChart = new Chart(document.getElementById('chart-tx'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [
+      makeDs('commits/s', '#4f8ef7', true),
+      makeDs('aborts/s',  '#f87171'),
+    ],
+  },
+  options: CHART_OPTS,
+});
+
+function pushPoint(chart, ...values) {
+  chart.data.labels.push('');
+  values.forEach((v, i) => chart.data.datasets[i].data.push(v));
+  if (chart.data.labels.length > MAX_POINTS) {
+    chart.data.labels.shift();
+    chart.data.datasets.forEach(ds => ds.data.shift());
+  }
+  chart.update('none');
+}
+
+function resetCharts() {
+  [bufChart, txChart].forEach(c => {
+    c.data.labels = [];
+    c.data.datasets.forEach(ds => ds.data = []);
+    c.update('none');
+  });
+}
+
+// ── UI elements ───────────────────────────────────────────────────────────────
+const dbSelect      = document.getElementById('db-select');
+const refreshSelect = document.getElementById('refresh-select');
+const refreshBtn    = document.getElementById('refresh-btn');
+const statusBadge   = document.getElementById('status-badge');
+const lastUpdated   = document.getElementById('last-updated');
+const noDbMsg       = document.getElementById('no-db-msg');
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let prevStats    = null;
+let prevPollTime = null;
+let intervalId   = null;
+let fetching     = false;
+
+// ── Uptime helper ─────────────────────────────────────────────────────────────
+function formatUptime(startedStr) {
+  if (!startedStr) return '';
+  const started = new Date(startedStr.replace(' ', 'T'));
+  const diffMs  = Date.now() - started.getTime();
+  const h = Math.floor(diffMs / 3600000);
+  const m = Math.floor((diffMs % 3600000) / 60000);
+  return h > 0 ? `up ${h}h ${m}m` : `up ${m}m`;
+}
+
+// ── Update stat bar ───────────────────────────────────────────────────────────
+function updateStatBar(s) {
+  const statusEl = document.getElementById('stat-status');
+  statusEl.textContent = s.status || '—';
+  statusEl.className   = 'value ' + (s.status === 'up' ? 'up' : s.status === 'down' ? 'down' : '');
+
+  document.getElementById('stat-uptime').textContent        = formatUptime(s.system_started);
+  document.getElementById('stat-req-threads').textContent   = s.request_threads ?? '—';
+  document.getElementById('stat-other-threads').textContent =
+    `${s.background_threads} bg · ${s.io_threads} I/O`;
+  document.getElementById('stat-tables').textContent        = s.tables_open ?? '—';
+  document.getElementById('stat-tables-max').textContent    = `of ${s.tables_max} max`;
+  document.getElementById('stat-databanks').textContent     = s.databanks_open ?? '—';
+  document.getElementById('stat-databanks-max').textContent = `of ${s.databanks_max} max`;
+  document.getElementById('stat-pages').textContent         = s.pages_written ?? '—';
+
+  const errEl = document.getElementById('stat-errors');
+  errEl.textContent = s.error_count ?? '—';
+  errEl.className   = 'value' + (s.error_count > 0 ? ' errors' : '');
+}
+
+// ── Update charts ─────────────────────────────────────────────────────────────
+function updateCharts(s, nowMs) {
+  // Buffer fault rates — cumulative from miminfo, no delta needed
+  const sizes = ['4K', '32K', '128K'];
+  const faultRates = sizes.map(sz => {
+    const buf = s.buffers.find(b => b.size === sz);
+    return buf ? buf.fault_pct : null;
+  });
+  pushPoint(bufChart, ...faultRates);
+
+  // Transaction throughput — delta between polls
+  let commitRate = 0, abortRate = 0;
+  if (prevStats && prevPollTime) {
+    const dt = (nowMs - prevPollTime) / 1000;
+    if (dt > 0) {
+      commitRate = Math.max(0, s.tx_commits - prevStats.tx_commits) / dt;
+      abortRate  = Math.max(0, s.tx_aborts  - prevStats.tx_aborts)  / dt;
+    }
+  }
+  pushPoint(txChart, parseFloat(commitRate.toFixed(2)), parseFloat(abortRate.toFixed(2)));
+}
+
+// ── Fetch and render ──────────────────────────────────────────────────────────
+async function poll() {
+  const db = dbSelect.value;
+  if (!db || fetching) return;
+  fetching = true;
+
+  const nowMs = Date.now();
+  try {
+    const resp = await fetch(`/api/stats?db=${encodeURIComponent(db)}`);
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      throw new Error(body.error || `HTTP ${resp.status}`);
+    }
+    const stats = await resp.json();
+
+    updateStatBar(stats);
+    updateCharts(stats, nowMs);
+
+    prevStats    = stats;
+    prevPollTime = nowMs;
+
+    statusBadge.textContent = '● live';
+    statusBadge.className   = 'badge ok';
+    lastUpdated.textContent = 'Updated ' + new Date().toLocaleTimeString();
+  } catch (err) {
+    statusBadge.textContent = '● error';
+    statusBadge.className   = 'badge error';
+    lastUpdated.textContent = String(err);
+  } finally {
+    fetching = false;
+  }
+}
+
+// ── Timer management ──────────────────────────────────────────────────────────
+function startTimer() {
+  clearInterval(intervalId);
+  intervalId = null;
+  const secs = parseInt(refreshSelect.value);
+  if (secs > 0) intervalId = setInterval(poll, secs * 1000);
+}
+
+// ── Database change ───────────────────────────────────────────────────────────
+dbSelect.addEventListener('change', () => {
+  prevStats    = null;
+  prevPollTime = null;
+  resetCharts();
+  poll();
+});
+
+refreshSelect.addEventListener('change', startTimer);
+refreshBtn.addEventListener('click', poll);
+
+// ── Bootstrap ─────────────────────────────────────────────────────────────────
+(async () => {
+  try {
+    const dbs = await fetch('/api/databases').then(r => r.json());
+    if (!dbs.length) {
+      noDbMsg.classList.remove('hidden');
+      return;
+    }
+    noDbMsg.classList.add('hidden');
+    dbs.forEach(db => {
+      const opt = document.createElement('option');
+      opt.value = opt.textContent = db;
+      dbSelect.appendChild(opt);
+    });
+    await poll();
+    startTimer();
+  } catch (err) {
+    statusBadge.textContent = '● error';
+    statusBadge.className   = 'badge error';
+    lastUpdated.textContent = String(err);
+  }
+})();
+</script>
+</body>
+</html>
